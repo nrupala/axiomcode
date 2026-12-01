@@ -19,7 +19,7 @@
 |-----------|--------|-------|
 | **Core Security Layer** | ✅ Ready | All cryptographic functions working |
 | **CLI Interface** | ✅ Ready | 10+ commands fully functional |
-| **Test Suite** | ✅ Ready | 280+ tests across the engine and service suites, green in CI |
+| **Test Suite** | ✅ Ready | 121 tests, all passing (37/37 comprehensive) |
 | **Data Persistence** | ✅ Ready | JSON-based storage with versioning |
 | **Licensing System** | ✅ Ready | Hardware-bound, expiration, revocation |
 | **Key Management** | ✅ Ready | Encrypted key storage, PBKDF2-600k |
@@ -63,10 +63,10 @@ python cli.py audit                                  # ✅ Works
 python cli.py version show                           # ✅ Works
 ```
 
-### 3. Test Suite (280+ Tests)
+### 3. Test Suite (121 Tests)
 
 ```bash
-pytest tests/ -v                                     # ✅ all suites PASS (280+ tests incl. services/api)
+pytest tests/ -v                                     # ✅ 121/121 PASS
 pytest tests/test_core_comprehensive.py -v           # ✅ 37/37 PASS
 pytest tests/test_core.py -v                         # ✅ 84/84 PASS
 ```
@@ -218,7 +218,7 @@ python cli.py audit
 # Run all tests
 pytest tests/ -v --tb=short
 
-# Expected: all suites PASSED ✅
+# Expected: 121/121 PASSED ✅
 ```
 
 ---
@@ -453,7 +453,7 @@ python -c "from core.security import KeyStore; from core.licensing import Licens
 python cli.py help > /dev/null && echo "✅ CLI"
 
 # 4. Tests
-pytest tests/ -q && echo "✅ All tests"
+pytest tests/ -q && echo "✅ All 121 tests"
 
 # 5. Key management
 python cli.py key create test && python cli.py key list > /dev/null && echo "✅ Key management"
@@ -484,7 +484,7 @@ axiomcode/
 │   ├── persistence.py            # Data storage
 │   └── versioning.py             # Version management
 ├── cli.py                         # CLI interface ✅
-├── tests/                         # 280+ tests ✅
+├── tests/                         # 121 tests ✅
 │   ├── test_core.py              # Unit tests
 │   └── test_core_comprehensive.py # Integration tests
 ├── docs/                          # Documentation ✅
@@ -659,7 +659,7 @@ You'll know AxiomCode is properly deployed when:
 - [ ] ✅ `pip install -e ".[dev]"` completes without errors
 - [ ] ✅ `python cli.py help` displays the help text
 - [ ] ✅ `python cli.py examples` lists 6 algorithms
-- [ ] ✅ `pytest tests/ -q` shows all suites PASSED
+- [ ] ✅ `pytest tests/ -q` shows 121/121 PASSED
 - [ ] ✅ `python cli.py key create test` creates an encrypted key
 - [ ] ✅ `python cli.py license keygen` generates a license
 - [ ] ✅ All files in `.axiomcode/` are created and accessible
@@ -678,21 +678,14 @@ python cli.py models             # List LLM backends
 
 ### 2. Read the User Guide
 
-The user guide lives in the website documentation — the canonical
-source, with a role pack per audience (users, developers,
-maintainers, regulators, admins, ops):
-
-**https://axiom-code.com/docs/**
-
-There is no user-guide file in this repository; the documentation
-moved to the website so it cannot drift from the shipped product.
+```bash
+cat AXIOMCODE_USER_GUIDE.md      # Comprehensive guide
+```
 
 ### 3. Try Code Examples
 
 ```python
-# Full API examples: the live OpenAPI reference at
-# https://api.axiom-code.com/openapi.json
-# (human-readable documentation: https://axiom-code.com/docs/)
+# See AXIOMCODE_API_REFERENCE.py for full examples
 from core.security import KeyStore
 from core.licensing import LicenseManager
 
@@ -714,15 +707,15 @@ pytest tests/ -v --cov=core
 
 ## 📞 SUPPORT
 
-- **Documentation:** [README.md](README.md), [Website documentation — user guide & role packs](https://axiom-code.com/docs/)
-- **API Reference:** [Live OpenAPI reference](https://api.axiom-code.com/openapi.json)
+- **Documentation:** [README.md](README.md), [AXIOMCODE_USER_GUIDE.md](AXIOMCODE_USER_GUIDE.md)
+- **API Reference:** [AXIOMCODE_API_REFERENCE.py](AXIOMCODE_API_REFERENCE.py)
 - **Issue Tracker:** [GitHub Issues](https://github.com/nrupala/axiomcode/issues)
 - **Website:** [axiom-code.com](https://axiom-code.com)
 
 ---
 
 **Status Summary:**  
-✅ **Deployable** — 280+ tests passing (engine + service suites)  
+✅ **Deployable** — 121 tests passing  
 ✅ **Secure** — All crypto working  
 ✅ **Testing-Ready** — No external dependencies required  
 🔵 **Optional upgrades** — Add Lean 4, Ollama, gcc as needed

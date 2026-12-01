@@ -39,6 +39,7 @@ class VersionInfo:
     migration_notes: str = ""
 
     def to_dict(self) -> dict:
+        """Serialise the version info to a plain dict of its fields."""
         return {
             "version": self.version,
             "released_at": self.released_at,
@@ -52,6 +53,7 @@ class VersionInfo:
 
     @classmethod
     def from_dict(cls, data: dict) -> VersionInfo:
+        """Build version info directly from a dict of its fields."""
         return cls(**data)
 
 
@@ -173,6 +175,7 @@ class VersionManager:
     """Manages version upgrades, downgrades, and data persistence."""
 
     def __init__(self, base_dir: str | Path = "."):
+        """Set up version-management paths (data dir, version file, migration log, backups) under a base directory."""
         self.base_dir = Path(base_dir)
         self.data_dir = self.base_dir / DATA_DIR
         self.version_file = self.base_dir / VERSION_FILE

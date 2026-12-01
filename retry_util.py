@@ -43,4 +43,5 @@ def retry(
 @retry(max_attempts=3, delay=1.0)
 def unstable_api_call():
     # Your flaky API call here
+    """Placeholder for a flaky API call; currently does nothing and returns None."""
     pass

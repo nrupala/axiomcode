@@ -33,6 +33,7 @@ class CertificateRegistry:
     """File-backed public registry of issued certificates."""
 
     def __init__(self, registry_dir: str | Path = "registry"):
+        """Open a certificate registry, creating its certs directory and noting the revocation and index file paths."""
         self.registry_dir = Path(registry_dir)
         self.certs_dir = self.registry_dir / "certs"
         self.certs_dir.mkdir(parents=True, exist_ok=True)
@@ -42,6 +43,7 @@ class CertificateRegistry:
     # ── Revocation list ──────────────────────────────────────────────────
 
     def _load_revocations(self) -> dict:
+        """Load the revocations mapping from disk, returning an empty dict when it is missing or corrupt."""
         if not self._revocations_file.exists():
             return {}
         try:
@@ -51,6 +53,7 @@ class CertificateRegistry:
         return data if isinstance(data, dict) else {}
 
     def _save_revocations(self, revocations: dict) -> None:
+        """Write the revocations mapping to disk as sorted, indented JSON."""
         self._revocations_file.write_text(json.dumps(revocations, indent=2, sort_keys=True))
 
     def is_revoked(self, serial: str) -> bool:
@@ -58,6 +61,7 @@ class CertificateRegistry:
         return serial in self._load_revocations()
 
     def revocation_record(self, serial: str) -> dict | None:
+        """Return the revocation record for a serial number, or None when that serial is not revoked."""
         return self._load_revocations().get(serial)
 
     def revoke(self, serial: str, reason: str, user: str = "system") -> dict:
@@ -84,6 +88,7 @@ class CertificateRegistry:
     # ── Publication ──────────────────────────────────────────────────────
 
     def _cert_path(self, serial: str) -> Path:
+        """Return the file path for a certificate serial, rejecting serials that contain unsafe characters."""
         safe = "".join(c for c in serial if c.isalnum() or c in "-_")
         if not safe or safe != serial:
             raise ValueError(f"Invalid serial number: {serial!r}")
@@ -110,6 +115,7 @@ class CertificateRegistry:
         return cert.serial
 
     def get(self, serial: str) -> ProofCertificate | None:
+        """Load and return the certificate for a serial, or None when no such file exists."""
         path = self._cert_path(serial)
         if not path.exists():
             return None
@@ -160,6 +166,7 @@ class CertificateRegistry:
         return out
 
     def _rebuild_index(self) -> None:
+        """Rebuild the registry index file from all certificates, keyed by serial."""
         index = {entry["serial"]: entry for entry in self.list_certificates(status_filter="all")}
         self._index_file.write_text(json.dumps(index, indent=2, sort_keys=True))
 

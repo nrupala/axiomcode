@@ -6,6 +6,7 @@ import time
 
 class RateLimiter:
     def __init__(self, rate=10, per=1.0):
+        """Create a token-bucket limiter starting full, with a lock for thread-safe access."""
         self.rate = rate
         self.per = per
         self.tokens = float(rate)
@@ -13,6 +14,7 @@ class RateLimiter:
         self.lock = threading.Lock()
 
     def allow(self):
+        """Refill tokens by elapsed time and consume one when available, returning whether the call is allowed."""
         with self.lock:
             now = time.time()
             elapsed = now - self.last_update
@@ -24,5 +26,6 @@ class RateLimiter:
             return False
 
     def wait(self):
+        """Block, polling every 10 ms, until a token becomes available."""
         while not self.allow():
             time.sleep(0.01)

@@ -39,13 +39,16 @@ class LLMCache:
     """On-disk cache for LLM responses: same prompt + model = no second call."""
 
     def __init__(self, cache_dir: str | Path = ".axiomcode/cache"):
+        """Create the on-disk LLM response cache directory if it does not exist yet."""
         self.cache_dir = Path(cache_dir)
         self.cache_dir.mkdir(parents=True, exist_ok=True)
 
     def _key(self, model: str, prompt: str) -> str:
+        """Derive the SHA-256 cache key for a model and prompt pair."""
         return hashlib.sha256(f"{model}::{prompt}".encode()).hexdigest()
 
     def get(self, model: str, prompt: str) -> str | None:
+        """Return a cached response for a model and prompt, or None when missing or unreadable."""
         path = self.cache_dir / f"{self._key(model, prompt)}.json"
         if path.exists():
             try:
@@ -56,6 +59,7 @@ class LLMCache:
         return None
 
     def put(self, model: str, prompt: str, response: str) -> None:
+        """Write a response to the cache; write failures are silently ignored."""
         path = self.cache_dir / f"{self._key(model, prompt)}.json"
         try:
             path.write_text(json.dumps({"response": response}), encoding="utf-8")
@@ -148,6 +152,7 @@ def _extract_content(data: dict) -> str:
 
 
 def _env_or(name: str, default: str) -> str:
+    """Return an environment variable's value, or the default when it is unset."""
     return os.environ.get(name, default)
 
 

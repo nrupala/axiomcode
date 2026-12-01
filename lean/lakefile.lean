@@ -5,11 +5,10 @@ package axiomcode where
   srcDir := "src"
 
 lean_lib AxiomCode where
-  -- L2 (2026-11-16): `Algorithms` is back in roots as the promotion target —
-  -- only machine-checked, sorry-free promoted modules live under
-  -- src/Algorithms/ (promotion procedure: PROMOTION.md). The remaining
-  -- unverified drafts stay quarantined in lean/drafts/, outside the build.
-  roots := #[`Spec, `Tactics, `Algorithms]
+  -- NOTE: `Algorithms` was dropped from roots. The 59 sorry-laden algorithm
+  -- files were quarantined to lean/drafts/ (unverified); only machine-checked
+  -- modules (Spec, Tactics) belong in the verified library under lean/src/.
+  roots := #[`Spec, `Tactics]
 
 -- Tracks Mathlib master; `lake update` resolves the matching Lean toolchain
 -- into lean-toolchain (currently v4.35.0-rc3, as required by Mathlib master).

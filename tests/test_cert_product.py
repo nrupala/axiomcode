@@ -15,6 +15,7 @@ import pytest
 
 
 def _signed_cert(**overrides):
+    """Build and sign a v2 test certificate with sensible defaults, applying any field overrides."""
     from core.security import Ed25519KeyPair, ProofCertificate
 
     kp = Ed25519KeyPair.generate()
@@ -43,6 +44,7 @@ def _signed_cert(**overrides):
 
 class TestCertificateSchemaV2:
     def test_v2_fields_present(self):
+        """Check that a v2 certificate is active and its JSON form carries every v2 field."""
         cert, _ = _signed_cert()
         assert cert.version == 2
         assert cert.serial.startswith("AXC-")
@@ -67,6 +69,7 @@ class TestCertificateSchemaV2:
             assert field in d, f"missing v2 field: {field}"
 
     def test_serials_unique(self):
+        """Check that 200 generated certificate serials are all unique."""
         from core.security import Ed25519KeyPair, ProofCertificate
 
         kp = Ed25519KeyPair.generate()
@@ -74,24 +77,29 @@ class TestCertificateSchemaV2:
         assert len(serials) == 200
 
     def test_expired_cert_reports_expired(self):
+        """Check that a past expiry makes a certificate report expired and invalid."""
         cert, _ = _signed_cert(expires_at=time.time() - 10)
         assert cert.validity_status() == "expired"
         assert cert.is_currently_valid() is False
 
     def test_not_yet_valid_cert(self):
+        """Check that a future issue time makes a certificate report not-yet-valid."""
         cert, _ = _signed_cert(issued_at=time.time() + 3600, expires_at=time.time() + 7200)
         assert cert.validity_status() == "not-yet-valid"
         assert cert.is_currently_valid() is False
 
     def test_revoked_flag_reports_revoked(self):
+        """Check that the revoked flag makes a certificate report revoked."""
         cert, _ = _signed_cert(revoked=True, revocation_reason="key compromised")
         assert cert.validity_status() == "revoked"
 
     def test_never_expires_when_zero(self):
+        """Check that a zero expiry means the certificate never expires and stays active."""
         cert, _ = _signed_cert(expires_at=0.0)
         assert cert.validity_status() == "active"
 
     def test_v2_roundtrip_preserves_signature(self):
+        """Check that a v2 certificate survives a JSON roundtrip with its signature still verifying."""
         cert, kp = _signed_cert()
         loaded = __import__("core.security", fromlist=["ProofCertificate"]).ProofCertificate.from_json(cert.to_json())
         assert loaded.verify(kp.public_key) is True
@@ -100,6 +108,7 @@ class TestCertificateSchemaV2:
 
 class TestMigrationResigning:
     def _v1_cert(self):
+        """Build a signed v1-shaped certificate fixture; return it with its key pair and original signature."""
         from core.security import Ed25519KeyPair, ProofCertificate
 
         kp = Ed25519KeyPair.generate()
@@ -120,11 +129,13 @@ class TestMigrationResigning:
         return cert, kp, old_sig
 
     def test_migration_refuses_without_key(self):
+        """Check that v1-to-v2 migration refuses to run without a signing key."""
         cert, _, _ = self._v1_cert()
         with pytest.raises(ValueError, match="[Rr]e-?sign"):
             cert.migrate_v1_to_v2(b"", "")
 
     def test_migration_resigns_with_key(self):
+        """Check that migration with a key bumps the schema, assigns a serial, and re-signs the payload."""
         from core.security import CERT_SCHEMA_VERSION
 
         cert, kp, old_sig = self._v1_cert()
@@ -141,11 +152,13 @@ class TestMigrationResigning:
         assert cert.signature != old_sig
 
     def test_migration_rejects_non_v1(self):
+        """Check that migration rejects a certificate that is not v1."""
         cert, kp = _signed_cert()
         with pytest.raises(ValueError, match="expects a v1"):
             cert.migrate_v1_to_v2(kp.private_key, kp.key_id)
 
     def test_versioning_migration_skips_signed_without_key(self):
+        """Check that bulk migration skips signed v1 files when no key is given, leaving them untouched."""
         import tempfile
 
         from core.security import ProofCertificate
@@ -165,6 +178,7 @@ class TestMigrationResigning:
             assert reloaded.version == 1  # untouched
 
     def test_versioning_migration_resigns_with_key(self):
+        """Check that bulk migration with a key rewrites v1 files as verifiable v2 certificates."""
         import tempfile
 
         from core.security import CERT_SCHEMA_VERSION, ProofCertificate
@@ -185,11 +199,13 @@ class TestMigrationResigning:
 
 class TestPublicRegistry:
     def _registry(self, tmpdir):
+        """Create a certificate registry inside a temp directory."""
         from core.registry import CertificateRegistry
 
         return CertificateRegistry(Path(tmpdir) / "registry")
 
     def test_publish_and_active_status(self):
+        """Check that a published certificate is listed with active status."""
         with tempfile.TemporaryDirectory() as tmpdir:
             reg = self._registry(tmpdir)
             cert, _ = _signed_cert()
@@ -199,6 +215,7 @@ class TestPublicRegistry:
             assert any(e["serial"] == serial for e in reg.list_certificates())
 
     def test_publish_refuses_unsigned(self):
+        """Check that publishing an unsigned certificate is refused."""
         from core.security import ProofCertificate
 
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -209,6 +226,7 @@ class TestPublicRegistry:
                 reg.publish(cert)
 
     def test_publish_refuses_tampered(self):
+        """Check that publishing a certificate tampered with after signing is refused."""
         with tempfile.TemporaryDirectory() as tmpdir:
             reg = self._registry(tmpdir)
             cert, _ = _signed_cert()
@@ -217,6 +235,7 @@ class TestPublicRegistry:
                 reg.publish(cert)
 
     def test_publish_refuses_duplicate_serial(self):
+        """Check that publishing the same serial twice is refused."""
         with tempfile.TemporaryDirectory() as tmpdir:
             reg = self._registry(tmpdir)
             cert, _ = _signed_cert()
@@ -225,6 +244,7 @@ class TestPublicRegistry:
                 reg.publish(cert)
 
     def test_revoke_is_public_and_visible(self):
+        """Check that revocation shows in the full listing, hides from the default listing, and keeps its reason."""
         with tempfile.TemporaryDirectory() as tmpdir:
             reg = self._registry(tmpdir)
             cert, _ = _signed_cert()
@@ -239,6 +259,7 @@ class TestPublicRegistry:
             assert rec["reason"] == "key compromised"
 
     def test_revoke_requires_reason(self):
+        """Check that revoking without a reason is refused."""
         with tempfile.TemporaryDirectory() as tmpdir:
             reg = self._registry(tmpdir)
             cert, _ = _signed_cert()
@@ -247,6 +268,7 @@ class TestPublicRegistry:
                 reg.revoke(cert.serial, "  ")
 
     def test_expired_visible_with_status(self):
+        """Check that an expired certificate stays visible in the full listing with expired status."""
         with tempfile.TemporaryDirectory() as tmpdir:
             reg = self._registry(tmpdir)
             cert, _ = _signed_cert(expires_at=time.time() - 5)
@@ -255,6 +277,7 @@ class TestPublicRegistry:
             assert any(e["serial"] == cert.serial for e in reg.list_certificates(status_filter="all"))
 
     def test_export_is_machine_readable_and_verifiable(self):
+        """Check that the registry export is JSON whose entries verify from the exported key alone."""
         from core.security import ed25519_verify
 
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -272,6 +295,7 @@ class TestPublicRegistry:
             assert ed25519_verify(base64.b64decode(entry["verify_key"]), cert._payload(), entry["signature"])
 
     def test_verify_registry_detects_tampering(self):
+        """Check that registry verification flags a stored certificate edited behind the registry's back."""
         with tempfile.TemporaryDirectory() as tmpdir:
             reg = self._registry(tmpdir)
             cert, _ = _signed_cert()
@@ -286,6 +310,7 @@ class TestPublicRegistry:
             assert any("SIGNATURE INVALID" in i for i in issues)
 
     def test_verify_registry_clean(self):
+        """Check that a registry holding three published certificates verifies cleanly."""
         with tempfile.TemporaryDirectory() as tmpdir:
             reg = self._registry(tmpdir)
             for _ in range(3):
@@ -297,6 +322,7 @@ class TestPublicRegistry:
 
 class TestSignedAuditLog:
     def _signed_log(self, tmpdir):
+        """Create a signed audit log in a temp directory and return it with its key pair."""
         from core.security import AuditLog, Ed25519KeyPair
 
         kp = Ed25519KeyPair.generate()
@@ -304,6 +330,7 @@ class TestSignedAuditLog:
         return log, kp
 
     def test_signed_entries_verify(self):
+        """Check that entries in a signed audit log verify as a chain and pass integrity."""
         with tempfile.TemporaryDirectory() as tmpdir:
             log, kp = self._signed_log(tmpdir)
             log.add_entry("certificate.issued", {"serial": "AXC-1", "artifact_version": "1.0.0", "tier": "verified"})
@@ -312,6 +339,7 @@ class TestSignedAuditLog:
             assert log.verify_integrity() is True
 
     def test_genesis_bound_to_key(self):
+        """Check that a signed log's genesis entry carries the issuer's verify key."""
         with tempfile.TemporaryDirectory() as tmpdir:
             log, kp = self._signed_log(tmpdir)
             entries = log._read_entries()
@@ -321,6 +349,7 @@ class TestSignedAuditLog:
             assert entries[0]["details"]["verify_key"] == base64.b64encode(kp.public_key).decode()
 
     def test_tampered_entry_breaks_chain(self):
+        """Check that editing a logged entry breaks chain verification and integrity."""
         with tempfile.TemporaryDirectory() as tmpdir:
             log, kp = self._signed_log(tmpdir)
             log.add_entry("note", {"x": 1})
@@ -359,6 +388,7 @@ class TestSignedAuditLog:
             assert log2.verify_integrity() is False
 
     def test_unsigned_entries_rejected_in_signed_mode(self):
+        """Check that unsigned entries fail verification when a verify key is expected."""
         with tempfile.TemporaryDirectory() as tmpdir:
             from core.security import AuditLog
 
@@ -374,6 +404,7 @@ class TestSignedAuditLog:
             assert any("missing signature" in i for i in issues)
 
     def test_unsigned_mode_still_works(self):
+        """Check that an unsigned audit log still passes its own integrity check."""
         with tempfile.TemporaryDirectory() as tmpdir:
             from core.security import AuditLog
 
@@ -382,6 +413,7 @@ class TestSignedAuditLog:
             assert log.verify_integrity() is True
 
     def test_lifecycle_schema_enforced(self):
+        """Check that lifecycle events missing required details are rejected, while complete and unknown actions pass."""
         with tempfile.TemporaryDirectory() as tmpdir:
             log, _ = self._signed_log(tmpdir)
             # Missing required 'reason' for recertification.skipped
@@ -400,6 +432,7 @@ class TestSignedAuditLog:
 
 class TestFreeScanTier:
     def test_scan_never_mints_certificate(self):
+        """Check that a free scan reports sorry and axiom counts and never mints a certificate file."""
         with tempfile.TemporaryDirectory() as tmpdir:
             from core.tiers import run_free_scan
 
@@ -415,6 +448,7 @@ class TestFreeScanTier:
             assert list(Path(tmpdir).glob("*.cert.json")) == []
 
     def test_scan_directory(self):
+        """Check that scanning a directory counts its files and those containing sorry."""
         with tempfile.TemporaryDirectory() as tmpdir:
             from core.tiers import run_free_scan
 
@@ -425,6 +459,7 @@ class TestFreeScanTier:
             assert report["files_with_sorry"] == 1
 
     def test_tier_definitions_complete(self):
+        """Check that all tier definitions are complete and unknown tiers are rejected."""
         from core.tiers import ALL_TIERS, TIER_DEFINITIONS, validate_tier
 
         assert set(ALL_TIERS) == {"scan", "verified", "certified"}
@@ -437,6 +472,7 @@ class TestFreeScanTier:
             validate_tier("platinum")
 
     def test_generate_refuses_scan_tier_mint(self):
+        """Check that certificate generation refuses to mint at the scan tier."""
         from cli import generate_certificate
         from core.security import Ed25519KeyPair
 

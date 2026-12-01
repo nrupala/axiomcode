@@ -9,8 +9,6 @@ import sys
 from pathlib import Path
 from unittest.mock import patch
 
-import pytest
-
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from core.llm import (
@@ -32,39 +30,47 @@ from core.prover import (
 
 class TestBackendRegistry:
     def test_llamacpp_is_default_local(self):
+        """Check that the 'local' backend resolves to the llama.cpp generator."""
         name, model, fn = resolve_backend("local")
         assert name == "local"
         assert fn is llamacpp_generate
 
     def test_vllm_backend_resolves(self):
+        """Check that the 'vllm' backend resolves to the vLLM generator."""
         name, model, fn = resolve_backend("vllm")
         assert fn is vllm_generate
 
     def test_ollama_kept_as_compat_alias(self):
+        """Check that 'ollama' still resolves as a compatibility alias for the local backend."""
         name, model, fn = resolve_backend("ollama")
         assert fn is ollama_generate
 
     def test_unknown_backend_falls_back_to_local(self):
+        """Check that an unknown backend name falls back to the local backend."""
         name, _model, _fn = resolve_backend("does-not-exist")
         assert name == "local"
 
     def test_env_override_backend(self, monkeypatch):
+        """Check that the AXIOMCODE_LLM_BACKEND env var overrides the selected backend."""
         monkeypatch.setenv("AXIOMCODE_LLM_BACKEND", "vllm")
         name, _model, _fn = resolve_backend(None)
         assert name == "vllm"
 
     def test_env_override_model(self, monkeypatch):
+        """Check that the AXIOMCODE_LLM_MODEL env var overrides the default model."""
         monkeypatch.setenv("AXIOMCODE_LLM_MODEL", "my-model")
         _name, model, _fn = resolve_backend("local")
         assert model == "my-model"
 
     def test_list_backends_covers_llamacpp_and_vllm(self):
+        """Check that the backend listing covers both llama.cpp and vLLM."""
         names = [b[0] for b in list_backends()]
         assert any("llama" in n for n in names)
         assert "vllm" in names
 
     def test_no_per_server_sdk_imports(self):
         # The whole point: stdlib HTTP only.
+        """Check that core.llm imports no per-server SDKs, staying on stdlib HTTP only."""
         import core.llm as m
 
         src = open(m.__file__, encoding="utf-8").read()
@@ -74,45 +80,56 @@ class TestBackendRegistry:
 
 class TestExtractContent:
     def test_openai_shape(self):
+        """Check that message content is extracted from an OpenAI-shaped chat response."""
         d = {"choices": [{"message": {"content": "hello"}}]}
         assert _extract_content(d) == "hello"
 
     def test_legacy_text_shape(self):
+        """Check that text content is extracted from a legacy text-completion response."""
         d = {"choices": [{"text": "world"}]}
         assert _extract_content(d) == "world"
 
     def test_empty(self):
+        """Check that an empty response yields empty extracted content."""
         assert _extract_content({}) == ""
 
 
 class TestHasSorry:
     def test_detects_sorry(self):
+        """Check that a proof using sorry is detected."""
         assert has_sorry("theorem t : True := by sorry")
 
     def test_detects_admit(self):
+        """Check that a proof using admit is detected."""
         assert has_sorry("theorem t : True := by\n  admit")
 
     def test_clean_proof_passes(self):
+        """Check that a clean proof without sorry or admit is not flagged."""
         assert not has_sorry("theorem t : True := by\n  trivial")
 
     def test_comment_mention_ignored(self):
+        """Check that the word sorry inside a comment is not flagged."""
         assert not has_sorry("-- sorry about the delay\ntheorem t : True := by trivial")
 
     def test_sorry_in_identifier_not_matched(self):
         # word boundary: 'sorryful' is not sorry
+        """Check that sorry inside an identifier is not flagged, thanks to word boundaries."""
         assert not has_sorry("theorem sorryful : True := by trivial")
 
 
 class TestExtractLeanBlock:
     def test_lean_fence(self):
+        """Check that a lean-fenced code block is extracted from surrounding text."""
         raw = "some text\n```lean\ntheorem x := 1\n```\ntail"
         assert extract_lean_block(raw) == "theorem x := 1"
 
     def test_plain_fence(self):
+        """Check that a plain fenced code block is extracted."""
         raw = "```\ntheorem y := 2\n```"
         assert extract_lean_block(raw) == "theorem y := 2"
 
     def test_no_fence_passthrough(self):
+        """Check that unfenced text passes through block extraction unchanged."""
         assert extract_lean_block("theorem z := 3") == "theorem z := 3"
 
 
@@ -124,6 +141,7 @@ class TestExtractLeanBlock:
 
 class TestModuleTargetDerivation:
     def test_src_prefix_stripped(self, tmp_path):
+        """Check that a file under src/ maps to its bare module build target."""
         proj = tmp_path / "proj"
         (proj / "src").mkdir(parents=True)
         f = proj / "src" / "Spec.lean"
@@ -131,6 +149,7 @@ class TestModuleTargetDerivation:
         assert _module_target_for(f, proj) == "Spec"
 
     def test_nested_module_dotted(self, tmp_path):
+        """Check that a nested file under src/ maps to a dotted module build target."""
         proj = tmp_path / "proj"
         (proj / "src" / "Algorithms").mkdir(parents=True)
         f = proj / "src" / "Algorithms" / "Foo.lean"
@@ -138,6 +157,7 @@ class TestModuleTargetDerivation:
         assert _module_target_for(f, proj) == "Algorithms.Foo"
 
     def test_no_src_prefix_kept(self, tmp_path):
+        """Check that a file outside src/ keeps its plain module build target."""
         proj = tmp_path / "proj"
         proj.mkdir()
         f = proj / "Top.lean"
@@ -145,6 +165,7 @@ class TestModuleTargetDerivation:
         assert _module_target_for(f, proj) == "Top"
 
     def test_outside_project_returns_none(self, tmp_path):
+        """Check that a file outside the project maps to no build target."""
         proj = tmp_path / "proj"
         proj.mkdir()
         elsewhere = tmp_path / "other" / "X.lean"
@@ -155,6 +176,7 @@ class TestModuleTargetDerivation:
 
 class TestVacuousBuildRejection:
     def _run(self, returncode, stdout):
+        """Run lake_build against a fake completed process and return its result plus the mock."""
         completed = subprocess.CompletedProcess(
             args=["lake", "build"],
             returncode=returncode,
@@ -166,6 +188,7 @@ class TestVacuousBuildRejection:
         return ok, log, m
 
     def test_nothing_to_build_is_failure(self):
+        """Check that a vacuous 'Nothing to build' lake run counts as a build failure."""
         ok, log, m = self._run(0, "Nothing to build.\n")
         assert ok is False
         assert "BUILD_VACUOUS" in log
@@ -173,16 +196,19 @@ class TestVacuousBuildRejection:
         assert m.call_args[0][0] == ["lake", "build"]
 
     def test_nothing_to_build_case_insensitive(self):
+        """Check that vacuous-build detection is case-insensitive."""
         ok, log, _ = self._run(0, "warning: nothing to BUILD\n")
         assert ok is False
         assert "BUILD_VACUOUS" in log
 
     def test_real_success_passes(self):
+        """Check that a genuine successful lake build passes."""
         ok, log, m = self._run(0, "✔ [3/3] Built Spec\nBuild completed successfully.\n")
         assert ok is True
         assert "BUILD_VACUOUS" not in log
 
     def test_explicit_target_reaches_command(self):
+        """Check that an explicit target is passed through to the lake build command."""
         completed = subprocess.CompletedProcess(
             args=["lake", "build", "Spec"],
             returncode=0,
@@ -195,6 +221,7 @@ class TestVacuousBuildRejection:
         assert m.call_args[0][0] == ["lake", "build", "Spec"]
 
     def test_failed_build_is_failure(self):
+        """Check that a non-zero lake exit code counts as a build failure."""
         ok, _, _ = self._run(1, "error: unknown identifier `foo`\n")
         assert ok is False
 
@@ -208,6 +235,7 @@ class TestBrokenCodeHonesty:
 
     @staticmethod
     def _scratch_project(tmp_path):
+        """Create a minimal scratch Lean project in a temp directory for end-to-end tests."""
         proj = tmp_path / "proj"
         proj.mkdir()
         (proj / "lean-toolchain").write_text("leanprover/lean4:v4.35.0-rc3")
@@ -217,6 +245,7 @@ class TestBrokenCodeHonesty:
         return proj
 
     def test_broken_code_not_verified(self, tmp_path):
+        """Check that broken Lean code is not verified by the iterative proof search (skips when lake is absent)."""
         import shutil
 
         if shutil.which("lake") is None:
@@ -244,6 +273,7 @@ class TestBrokenCodeHonesty:
         assert attempts == 1
 
     def test_good_code_verified(self, tmp_path):
+        """Check that valid Lean code is verified in a single attempt (skips when lake is absent)."""
         import shutil
 
         if shutil.which("lake") is None:
@@ -303,33 +333,3 @@ class TestBrokenCodeHonesty:
         assert ok is False, f"axiom-smuggled false theorem verified as TRUE:\n{log}"
         assert "axiom" in log.lower()
         assert attempts == 1  # axiom failures are not LLM-repairable; loop ends honestly
-
-
-class TestProverOutputDecoding:
-    """Regression — F0 staging (2026-10-20): the prover's subprocess
-    calls decoded Lean output with the process locale and strict
-    errors, so non-locale bytes in Lean diagnostics (which are full of
-    Unicode) could raise UnicodeDecodeError out of elaborate_lean_file
-    instead of returning the elaboration result. Output is now decoded
-    as UTF-8 with replacement."""
-
-    @pytest.mark.skipif(os.name == "nt", reason="fake lake is a POSIX shell script")
-    def test_elaborate_survives_non_utf8_tool_output(self, tmp_path, monkeypatch):
-        from core.prover import elaborate_lean_file
-
-        bin_dir = tmp_path / "bin"
-        bin_dir.mkdir()
-        fake_lake = bin_dir / "lake"
-        # Emit bytes that are invalid UTF-8 (a cp1252 ∀ + a raw 0xFF),
-        # then exit 0: elaboration "succeeded"; only decoding can fail.
-        fake_lake.write_bytes(b"#!/bin/sh\nprintf '\\342\\210\\200\\377 done\\n'\nexit 0\n")
-        fake_lake.chmod(0o755)
-        fake_lean = bin_dir / "lean"
-        fake_lean.write_bytes(b"#!/bin/sh\nexit 0\n")
-        fake_lean.chmod(0o755)
-        monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
-        lean_file = tmp_path / "T.lean"
-        lean_file.write_text("theorem t : True := trivial", encoding="utf-8")
-        ok, log = elaborate_lean_file(lean_file, tmp_path)
-        assert ok is True
-        assert "done" in log

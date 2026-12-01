@@ -275,11 +275,13 @@ class LeanSpec:
     spec_hash: str = ""
 
     def to_lean(self) -> str:
+        """Render the spec as Lean source: imports, definitions, doc comment and theorem."""
         imports = "\n".join(f"import {i}" for i in self.imports)
         defs = "\n\n".join(self.definitions)
         return f"{imports}\n\n{defs}\n\n/-- {self.docstring} -/\n{self.theorem}"
 
     def compute_hash(self) -> str:
+        """Compute and store the spec hash from its rendered Lean source."""
         self.spec_hash = hash_data(self.to_lean().encode())
         return self.spec_hash
 
@@ -302,6 +304,7 @@ class ProofResult:
     proof_attempts: int = 0
 
     def compute_hash(self) -> str:
+        """Compute and store the proof hash from the proof term."""
         self.proof_hash = hash_data(self.proof_term.encode())
         return self.proof_hash
 
@@ -506,6 +509,7 @@ def run_proof(
 
 
 def _extract_tactics(lean_file: Path) -> list[str]:
+    """Collect the lines of a Lean file that use known tactic keywords, in file order."""
     content = lean_file.read_text(encoding="utf-8")
     keywords = [
         "rw",
@@ -532,6 +536,7 @@ def _extract_tactics(lean_file: Path) -> list[str]:
 
 
 def load_proof(name: str) -> ProofResult:
+    """Load a bundled Lean proof by name into a ProofResult and compute its hash; raise FileNotFoundError when absent."""
     project_dir = Path(__file__).parent / "lean" / "src" / "Algorithms"
     lean_file = project_dir / f"{name.lower()}.lean"
     if not lean_file.exists():
@@ -546,6 +551,7 @@ def load_proof(name: str) -> ProofResult:
 
 
 def extract_c(proof: ProofResult, lean_bin: str = "lean") -> Path:
+    """Extract C code from a proof with Lean, then compile a shared library with gcc when available; return the produced file path."""
     output_dir = Path(__file__).parent / "build" / "c"
     output_dir.mkdir(parents=True, exist_ok=True)
     output_file = output_dir / f"{proof.theorem_name}.c"
@@ -572,6 +578,7 @@ def extract_c(proof: ProofResult, lean_bin: str = "lean") -> Path:
 
 
 def extract_python(proof: ProofResult) -> Path:
+    """Write a Python package for a proof (init with an honest verified or unverified stamp, cffi bindings, setup file) and return its directory."""
     pkg_dir = Path(__file__).parent / "build" / "python" / f"axiomcode_{proof.theorem_name}"
     pkg_dir.mkdir(parents=True, exist_ok=True)
 
@@ -718,6 +725,7 @@ def generate_certificate(
 
 
 def build_proof_html(proof: ProofResult, mode: str = "2d") -> str:
+    """Render a self-contained HTML page visualising a proof graph with D3 in the requested display mode."""
     graph_data = _build_graph_data(proof, mode)
     return f"""<!DOCTYPE html>
 <html>
@@ -820,6 +828,7 @@ def build_proof_html(proof: ProofResult, mode: str = "2d") -> str:
 
 
 def _build_graph_data(proof: ProofResult, mode: str) -> dict:
+    """Build node and edge data for a proof graph: one node per tactic, chained in order."""
     nodes = [
         {"id": f"step_{i}", "label": t[:30], "kind": "qed" if i == len(proof.tactics) - 1 else "tactic"}
         for i, t in enumerate(proof.tactics)
@@ -829,10 +838,12 @@ def _build_graph_data(proof: ProofResult, mode: str) -> dict:
 
 
 def _esc(s: str) -> str:
+    """Escape ampersands and angle brackets so text can be embedded safely in HTML."""
     return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
 def serve_visualization(proof: ProofResult, mode: str = "2d", port: int = 8765):
+    """Serve a proof's HTML visualisation on a local HTTP server until interrupted."""
     from http.server import BaseHTTPRequestHandler, HTTPServer
 
     html = build_proof_html(proof, mode)
@@ -1025,6 +1036,7 @@ def cmd_guide():
 
 
 def cmd_examples():
+    """Print the table of built-in example algorithms."""
     print(BANNER)
     print("Built-in Examples")
     print("-" * 60)
@@ -1038,11 +1050,13 @@ def cmd_examples():
 
 
 def cmd_help():
+    """Print the banner and the full help text."""
     print(BANNER)
     print(HELP_TEXT)
 
 
 def cmd_walkthrough():
+    """Print the walkthrough text and offer to start the interactive guide."""
     print(BANNER)
     print(WALKTHROUGH_TEXT)
     start = input("Start the interactive guide? [Y/n]: ").strip().lower() != "n"
@@ -1051,6 +1065,7 @@ def cmd_walkthrough():
 
 
 def cmd_models():
+    """Print the available LLM backends, their default models and the env overrides that change them."""
     print(BANNER)
     print("Available LLM Backends (one OpenAI-compatible HTTP layer)")
     print("-" * 72)
@@ -1065,6 +1080,7 @@ def cmd_models():
 
 
 def cmd_visualize(name: str, mode: str = "2d", port: int = 8765):
+    """Load a named proof and serve its visualisation; exit when no proof exists for the name."""
     print(BANNER)
     print(f"Visualizing: {name} (mode: {mode})")
     try:
@@ -1209,6 +1225,7 @@ def verify_certificate_artifact(name: str, passphrase: str = "", key_name: str =
 
 
 def cmd_publish(name: str, pypi: bool = False, github: bool = False):
+    """Verify a certificate artefact first, then publish to PyPI and/or GitHub only when verification passes."""
     print(BANNER)
     print(f"Publishing: {name}")
 
@@ -1241,6 +1258,7 @@ def cmd_publish(name: str, pypi: bool = False, github: bool = False):
 
 
 def cmd_verify(name: str, passphrase: str = "", key_name: str = "default"):
+    """Run independent verification of a named artefact and exit non-zero when it fails."""
     print(BANNER)
     print(f"Verifying: {name}")
 
@@ -1292,6 +1310,7 @@ def cmd_scan(target: str):
 
 
 def _default_registry():
+    """Create the certificate registry rooted in the repo's own registry directory."""
     from core.registry import CertificateRegistry
 
     return CertificateRegistry(Path(__file__).parent / "registry")
@@ -1355,80 +1374,6 @@ def cmd_registry(
         sys.exit(1)
 
 
-def cmd_badge(serial: str, fmt: str = "markdown", base_url: str = "", output: str = ""):
-    """Certificate badge: print the embed snippet or render the SVG."""
-    print(BANNER)
-    from core.badge import badge_data, badge_snippet, render_badge_svg
-
-    base = base_url or "https://registry.axiomcode.dev"
-    reg = _default_registry()
-    if fmt == "svg":
-        svg = render_badge_svg(badge_data(serial, reg, base))
-        if output:
-            Path(output).write_text(svg, encoding="utf-8")
-            print(f"[+] Badge SVG written to {output}")
-        else:
-            print(svg)
-    else:
-        snip = badge_snippet(serial, base)
-        text = snip["html"] if fmt == "html" else snip["markdown"]
-        if output:
-            Path(output).write_text(text + "\n", encoding="utf-8")
-            print(f"[+] Badge snippet written to {output}")
-        else:
-            print(text)
-
-
-def cmd_qr(serial: str, fmt: str = "png", base_url: str = "", output: str = ""):
-    """Render the certificate's QR code (PNG/SVG) to a file or stdout."""
-    print(BANNER)
-    from core.qr import render_qr_svg, verification_url
-
-    reg = _default_registry()
-    cert = reg.get(serial)
-    if cert is None:
-        print(f"[-] Unknown serial in registry: {serial}")
-        sys.exit(1)
-    base = base_url or "https://registry.axiomcode.dev"
-    payload = (cert.qr_payload or "").strip() or verification_url(serial, base)
-    if fmt == "svg":
-        svg = render_qr_svg(payload)
-        if output:
-            Path(output).write_text(svg, encoding="utf-8")
-        else:
-            print(svg)
-    else:
-        from core.qr import render_qr_png
-
-        png = render_qr_png(payload)
-        if output:
-            Path(output).write_bytes(png)
-        else:
-            sys.stdout.buffer.write(png)
-    if output:
-        print(f"[+] QR code ({fmt.upper()}) written to {output}")
-        print(f"    Encodes: {payload}")
-
-
-def cmd_serve_registry(host: str, port: int, base_url: str = ""):
-    """Serve the public certificate registry over HTTP (read-only)."""
-    print(BANNER)
-    import sys as _sys
-
-    _sys.path.insert(0, str(Path(__file__).parent / "services"))
-    from wsgiref.simple_server import make_server
-
-    from registry_app import create_app
-
-    base = base_url or f"http://{host}:{port}"
-    reg_dir = Path(__file__).parent / "registry"
-    app = create_app(str(reg_dir), base)
-    with make_server(host, port, app) as httpd:
-        print(f"[+] AxiomCode registry serving {reg_dir} at http://{host}:{port} (read-only)")
-        print("    Ctrl-C to stop.")
-        httpd.serve_forever()
-
-
 def cmd_key_create(name: str, passphrase: str = ""):
     """Create an Ed25519 signing key."""
     print(BANNER)
@@ -1482,6 +1427,7 @@ def main():
     # Bare-description UX (documented in README): `cli.py "implement binary
     # search"` routes to `generate`. argparse would otherwise reject the
     # positional as an invalid subcommand choice before we ever see it.
+    """Parse CLI arguments and dispatch to the matching subcommand handler; a bare description routes to generate."""
     _commands = {
         "generate",
         "guide",
@@ -1495,9 +1441,6 @@ def main():
         "cert",
         "scan",
         "registry",
-        "badge",
-        "qr",
-        "serve-registry",
         "key",
         "audit",
         "version",
@@ -1567,23 +1510,6 @@ def main():
     p_reg.add_argument("--reason", default="", help="Revocation reason (for revoke)")
     p_reg.add_argument("--output", default="", help="Output file (for export)")
     p_reg.add_argument("--all", action="store_true", help="Include expired/revoked (for list)")
-
-    p_badge = sub.add_parser("badge", help="Certificate badge: embed snippet or SVG")
-    p_badge.add_argument("serial", help="Certificate serial number")
-    p_badge.add_argument("--format", default="markdown", choices=["markdown", "html", "svg"], help="Output format")
-    p_badge.add_argument("--base-url", default="", help="Public base URL of the registry host")
-    p_badge.add_argument("--output", default="", help="Write to file instead of stdout")
-
-    p_qr = sub.add_parser("qr", help="Render certificate QR code (PNG/SVG)")
-    p_qr.add_argument("serial", help="Certificate serial number")
-    p_qr.add_argument("--format", default="png", choices=["png", "svg"], help="Output format")
-    p_qr.add_argument("--base-url", default="", help="Public base URL (used when cert has no QR payload)")
-    p_qr.add_argument("--output", default="", help="Write to file instead of stdout")
-
-    p_srv = sub.add_parser("serve-registry", help="Serve the public registry over HTTP (read-only)")
-    p_srv.add_argument("--host", default="127.0.0.1")
-    p_srv.add_argument("--port", type=int, default=8000)
-    p_srv.add_argument("--base-url", default="", help="Public base URL (defaults to http://host:port)")
 
     p_kc = sub.add_parser("key", help="Key management")
     p_kc.add_argument("action", choices=["create", "list"])
@@ -1662,12 +1588,6 @@ def main():
             output=getattr(args, "output", ""),
             show_all=getattr(args, "all", False),
         )
-    elif args.command == "badge":
-        cmd_badge(args.serial, args.format, args.base_url, args.output)
-    elif args.command == "qr":
-        cmd_qr(args.serial, args.format, args.base_url, args.output)
-    elif args.command == "serve-registry":
-        cmd_serve_registry(args.host, args.port, args.base_url)
     elif args.command == "key":
         if args.action == "create":
             cmd_key_create(args.name, args.passphrase)

@@ -46,6 +46,7 @@ class DataRecord:
     metadata: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict:
+        """Serialise the record to a plain dict of its fields."""
         return {
             "id": self.id,
             "schema_version": self.schema_version,
@@ -57,6 +58,7 @@ class DataRecord:
 
     @classmethod
     def from_dict(cls, d: dict) -> DataRecord:
+        """Rebuild a record from its dict form, defaulting the schema version and empty data or metadata."""
         return cls(
             id=d["id"],
             schema_version=d.get("schema_version", CURRENT_SCHEMA_VERSION),
@@ -95,6 +97,7 @@ class DataStore:
     """
 
     def __init__(self, store_dir: str | Path):
+        """Open a data store directory, creating it and its history subdirectory."""
         self.store_dir = Path(store_dir)
         self.store_dir.mkdir(parents=True, exist_ok=True)
         self.history_dir = self.store_dir / "history"
@@ -295,6 +298,7 @@ class SessionManager:
     """
 
     def __init__(self, store_dir: str | Path = ".axiomcode/sessions"):
+        """Create a session manager backed by a data store in the given directory."""
         self.store = DataStore(store_dir)
 
     def create_session(self, user_id: str, metadata: dict | None = None) -> DataRecord:
@@ -350,6 +354,7 @@ class AlgorithmRegistry:
     """
 
     def __init__(self, store_dir: str | Path = ".axiomcode/algorithms"):
+        """Create an algorithm registry backed by a data store in the given directory."""
         self.store = DataStore(store_dir)
 
     def register_algorithm(

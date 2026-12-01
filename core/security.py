@@ -77,6 +77,7 @@ class KeyPair:
         )
 
     def to_dict(self) -> dict:
+        """Serialise the key pair to a dict with base64-encoded encryption and signing keys."""
         return {
             "encryption_key": base64.b64encode(self.encryption_key).decode(),
             "signing_key": base64.b64encode(self.signing_key).decode(),
@@ -86,6 +87,7 @@ class KeyPair:
 
     @classmethod
     def from_dict(cls, data: dict) -> KeyPair:
+        """Rebuild a key pair from its dict form, base64-decoding the keys."""
         return cls(
             encryption_key=base64.b64decode(data["encryption_key"]),
             signing_key=base64.b64decode(data["signing_key"]),
@@ -102,6 +104,7 @@ class KeyStore:
     """
 
     def __init__(self, store_dir: str | Path = ".axiomcode/keys"):
+        """Open a key store directory, creating it and an empty in-memory key cache."""
         self.store_dir = Path(store_dir)
         self.store_dir.mkdir(parents=True, exist_ok=True)
         self._cache: dict[str, KeyPair] = {}
@@ -288,6 +291,7 @@ class Ed25519KeyPair:
         )
 
     def to_dict(self) -> dict:
+        """Serialise the Ed25519 key pair to a dict with base64-encoded keys and its algorithm tag."""
         return {
             "algorithm": "ed25519",
             "private_key": base64.b64encode(self.private_key).decode(),
@@ -298,6 +302,7 @@ class Ed25519KeyPair:
 
     @classmethod
     def from_dict(cls, data: dict) -> Ed25519KeyPair:
+        """Rebuild an Ed25519 key pair from its dict form, rejecting wrong algorithms and key lengths."""
         if data.get("algorithm", "ed25519") != "ed25519":
             raise ValueError(f"Not an Ed25519 keypair: {data.get('algorithm')}")
         private_key = base64.b64decode(data["private_key"])
@@ -699,6 +704,7 @@ class BinarySignature:
     file_type: str  # "c_binary" or "python_wheel"
 
     def to_dict(self) -> dict:
+        """Serialise the binary signature record to a plain dict of its fields."""
         return {
             "file_hash": self.file_hash,
             "signature": self.signature,
@@ -759,6 +765,7 @@ class SecureChannel:
     """
 
     def __init__(self, key: bytes):
+        """Create a secure channel holding the shared key and a zeroed nonce counter."""
         self.key = key
         self._nonce_counter = 0
 
@@ -835,6 +842,7 @@ class AuditLog:
         signing_key: bytes | None = None,
         verify_key: bytes | None = None,
     ):
+        """Open an audit log, validating key lengths, deriving the verify key when needed, and writing a signed genesis entry for a fresh signed log."""
         self.log_file = Path(log_file)
         self.log_file.parent.mkdir(parents=True, exist_ok=True)
         self._signing_key = signing_key
@@ -853,9 +861,11 @@ class AuditLog:
         self._last_hash = self._load_last_hash()
 
     def _has_entries(self) -> bool:
+        """Return True when the log file exists and is non-empty."""
         return self.log_file.exists() and bool(self.log_file.read_text().strip())
 
     def _write_genesis(self) -> None:
+        """Write the signed genesis entry that binds the log's identity to the issuer verify key."""
         assert self._signing_key is not None and self._verify_key is not None
         entry: dict = {
             "timestamp": time.time(),
@@ -870,6 +880,7 @@ class AuditLog:
         self._finalize_entry(entry)
 
     def _entry_payload(self, entry: dict) -> bytes:
+        """Serialise an entry's core fields as sorted JSON bytes for hashing and signing."""
         return json.dumps(
             {
                 "timestamp": entry["timestamp"],
@@ -882,6 +893,7 @@ class AuditLog:
         ).encode("utf-8")
 
     def _finalize_entry(self, entry: dict) -> str:
+        """Hash an entry, sign it when a signing key is held, append it to the log file, and return its hash."""
         entry_hash = hash_data(self._entry_payload(entry))
         entry["entry_hash"] = entry_hash
         if self._signing_key is not None:
@@ -904,6 +916,7 @@ class AuditLog:
         return self.GENESIS_PREVIOUS_HASH
 
     def _validate_lifecycle(self, action: str, details: dict) -> None:
+        """Raise ValueError when a lifecycle action's details miss fields that its schema requires."""
         required = LIFECYCLE_SCHEMAS.get(action)
         if required is None:
             return
@@ -932,6 +945,7 @@ class AuditLog:
         return self._finalize_entry(entry)
 
     def _read_entries(self) -> list[dict]:
+        """Read all log entries from disk as dicts, returning an empty list when no log exists."""
         if not self.log_file.exists():
             return []
         text = self.log_file.read_text().strip()
@@ -986,6 +1000,7 @@ class SecureSandbox:
     """
 
     def __init__(self, work_dir: str | Path = ".axiomcode/sandbox"):
+        """Create the sandbox working directory if it does not exist yet."""
         self.work_dir = Path(work_dir)
         self.work_dir.mkdir(parents=True, exist_ok=True)
 
@@ -1050,6 +1065,7 @@ class RateLimiter:
     """Token bucket rate limiter for API calls."""
 
     def __init__(self, max_tokens: int = 10, refill_rate: float = 1.0):
+        """Create a token-bucket rate limiter starting full, refilling at the given rate per second."""
         self.max_tokens = max_tokens
         self.refill_rate = refill_rate  # tokens per second
         self.tokens = float(max_tokens)

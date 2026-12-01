@@ -369,6 +369,7 @@ class LicenseManager:
     """
 
     def __init__(self, data_dir: str | Path = ".axiomcode/licenses"):
+        """Open a license manager over its data directory and load the revocation list, with no keys loaded yet."""
         self.data_dir = Path(data_dir)
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self._private_key: bytes | None = None
